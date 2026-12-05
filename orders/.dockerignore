@@ -1,4 +1,18 @@
+# Nada de esto debe entrar a la imagen
+.git
+.github
+.gitignore
+.env
+.env.*
 bin
 obj
-.env
-.git
+*.user
+.vs
+*.log
+*.md
+db
+docs
+Dockerfile*
+.dockerignore
+.vscode
+.idea

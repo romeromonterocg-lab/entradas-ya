@@ -1,3 +1,17 @@
-node_modules
-.env
+# Nada de esto debe entrar a la imagen
 .git
+.github
+.gitignore
+.env
+.env.*
+node_modules
+npm-debug.log*
+*.log
+*.md
+db
+docs
+Dockerfile*
+.dockerignore
+.vscode
+.idea
+coverage

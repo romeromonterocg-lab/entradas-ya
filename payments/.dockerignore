@@ -1,2 +1,17 @@
-.env
+# Nada de esto debe entrar a la imagen
 .git
+.github
+.gitignore
+.env
+.env.*
+*.exe
+bin
+*_test.go
+*.log
+*.md
+db
+docs
+Dockerfile*
+.dockerignore
+.vscode
+.idea

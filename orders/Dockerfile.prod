@@ -1,0 +1,32 @@
+# =====================================================================
+#  orders - imagen de PRODUCCIÓN (optimizada)
+#  Técnicas: multi-stage · publish sin símbolos de depuración ·
+#  base "chiseled" de Microsoft (sin shell, sin gestor de paquetes,
+#  solo lo imprescindible de Ubuntu) · usuario sin root ·
+#  se copian SOLO el .csproj y los .cs (nada de bin/, obj/, docs, db)
+# =====================================================================
+
+# ---------- Etapa 1: compilar con el SDK de .NET 8 ----------
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY orders.csproj ./
+RUN dotnet restore
+COPY *.cs ./
+RUN dotnet publish -c Release -o /out --no-restore \
+    -p:UseAppHost=false -p:DebugType=none -p:DebugSymbols=false
+
+# ---------- Etapa 2: runtime chiseled ----------
+FROM mcr.microsoft.com/dotnet/aspnet:8.0-jammy-chiseled
+WORKDIR /app
+COPY --from=build /out ./
+
+# El .csproj ya tiene InvariantGlobalization=true (chiseled no trae ICU).
+# EnableDiagnostics=0 desactiva los canales de diagnóstico (menos superficie).
+ENV PORT=3006 \
+    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true \
+    DOTNET_EnableDiagnostics=0
+
+EXPOSE 3006
+# Usuario sin privilegios que ya trae la imagen (UID en $APP_UID)
+USER $APP_UID
+ENTRYPOINT ["dotnet", "orders.dll"]
