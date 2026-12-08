@@ -1,5 +1,5 @@
 # ---------- Etapa 1: compilar (imagen grande con el compilador de Go) ----------
-FROM golang:1.25 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 
 # go.mod/go.sum primero: las dependencias quedan en caché

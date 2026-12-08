@@ -172,7 +172,10 @@ def editar_evento(evento_id: int, datos: EventoUpdate, usuario: dict = Depends(o
                 sql.SQL("{} = %s").format(sql.Identifier(c)) for c in cambios
             )
             consulta = sql.SQL("UPDATE eventos SET {} WHERE id = %s").format(asignaciones)
-            conn.execute(consulta, (*cambios.values(), evento_id))
+            # Falso positivo revisado: la regla marca cualquier execute() con una
+            # variable, pero "consulta" es un objeto sql.Composed de psycopg (columnas
+            # citadas con sql.Identifier, valores como parámetros %s).
+            conn.execute(consulta, (*cambios.values(), evento_id))  # nosemgrep: sqlalchemy-execute-raw-query
         return _evento_con_sectores(conn, evento_id)
 
 
