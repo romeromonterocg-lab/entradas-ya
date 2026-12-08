@@ -1,0 +1,28 @@
+# Etapa 1 · CÓDIGO · Gitleaks: busca contraseñas, tokens y llaves en el
+# código y en TODO el historial de git. Falla (exit 1) si encuentra algo.
+name: Seguridad · Gitleaks
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: Gitleaks (secretos)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # historial completo: un secreto borrado sigue en git
+
+      - name: Buscar secretos
+        # --user evita el error "dubious ownership" de git dentro del contenedor
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.21.2 detect \
+            --source /repo --config /repo/.gitleaks.toml \
+            --redact --verbose --exit-code 1

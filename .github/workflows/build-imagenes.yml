@@ -1,0 +1,48 @@
+# Etapa 3 · BUILD: aquí se GENERAN las imágenes (una por servicio, con
+# Dockerfile.prod y BuildKit). Se construyen UNA sola vez y se guardan como
+# artefacto (.tar): los escáneres de la etapa 4 y la firma de la etapa 5
+# trabajan sobre exactamente los mismos bytes.
+name: Build de imágenes
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.servicio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Construir la imagen y guardarla en un .tar
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.servicio }}
+          file: ./${{ matrix.servicio }}/Dockerfile.prod
+          push: false
+          tags: entradasya-${{ matrix.servicio }}:ci
+          outputs: type=docker,dest=${{ runner.temp }}/imagen.tar
+          # enlaza la imagen con este repo (necesario para publicarla en GHCR)
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=${{ matrix.servicio }}
+          cache-to: type=gha,scope=${{ matrix.servicio }},mode=max
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imagen-${{ matrix.servicio }}
+          path: ${{ runner.temp }}/imagen.tar
+          retention-days: 1
+          if-no-files-found: error

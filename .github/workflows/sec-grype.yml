@@ -1,0 +1,35 @@
+# Etapa 4 · IMAGEN · Grype (Anchore): segundo escáner de CVEs, con otra
+# base de datos que Trivy. Falla con severidad HIGH o superior.
+name: Seguridad · Grype
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  grype:
+    name: Grype (${{ matrix.servicio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: imagen-${{ matrix.servicio }}
+          path: ${{ runner.temp }}
+
+      - name: Cargar la imagen
+        run: docker load -i "$RUNNER_TEMP/imagen.tar"
+
+      - name: Grype
+        uses: anchore/scan-action@v6
+        with:
+          image: entradasya-${{ matrix.servicio }}:ci
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true

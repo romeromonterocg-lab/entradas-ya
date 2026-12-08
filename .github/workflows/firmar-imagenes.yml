@@ -1,0 +1,94 @@
+# Etapa 5 · FIRMA: las imágenes que pasaron todos los escaneos se publican
+# en GitHub Container Registry (GHCR) y se FIRMAN con cosign (firma "keyless":
+# la identidad es este workflow, sin llaves que guardar). Después un segundo
+# job VERIFICA la firma: es la puerta "antes de usar la imagen".
+#
+# Imagen publicada:  ghcr.io/<dueño>/entradasya-<servicio>:<sha del commit>
+name: Firmar imágenes
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  firmar:
+    name: Publicar y firmar (${{ matrix.servicio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # subir la imagen a GHCR
+      id-token: write # identidad OIDC para la firma keyless
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: imagen-${{ matrix.servicio }}
+          path: ${{ runner.temp }}
+
+      - name: Cargar la imagen
+        run: docker load -i "$RUNNER_TEMP/imagen.tar"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Publicar y firmar por digest
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SERVICIO: ${{ matrix.servicio }}
+          SHA: ${{ github.sha }}
+        run: |
+          IMG="ghcr.io/${OWNER,,}/entradasya-${SERVICIO}"
+          docker tag "entradasya-${SERVICIO}:ci" "${IMG}:${SHA}"
+          docker push "${IMG}:${SHA}"
+          DIGEST_REF="$(docker inspect --format '{{index .RepoDigests 0}}' "${IMG}:${SHA}")"
+          echo "Firmando ${DIGEST_REF}"
+          cosign sign --yes "${DIGEST_REF}"
+
+  verificar:
+    name: Verificar firma (${{ matrix.servicio }})
+    needs: firmar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: sigstore/cosign-installer@v3
+
+      # Si la imagen no está firmada, o la firmó otro workflow/otro repo,
+      # cosign verify devuelve error y el pipeline se detiene.
+      - name: Verificar la firma antes de usar la imagen
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          SERVICIO: ${{ matrix.servicio }}
+          SHA: ${{ github.sha }}
+        run: |
+          IMG="ghcr.io/${OWNER,,}/entradasya-${SERVICIO}"
+          DIGEST="$(docker buildx imagetools inspect "${IMG}:${SHA}" --format '{{.Manifest.Digest}}')"
+          cosign verify "${IMG}@${DIGEST}" \
+            --certificate-identity-regexp "^https://github\.com/${REPO}/\.github/workflows/firmar-imagenes\.yml@.+$" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            > /dev/null
+          echo "OK firma valida: ${IMG}@${DIGEST}" | tee -a "$GITHUB_STEP_SUMMARY"

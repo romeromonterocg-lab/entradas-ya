@@ -1,0 +1,36 @@
+# Etapa 4 · IMAGEN · Dockle: revisa la imagen contra el CIS Docker
+# Benchmark (usuario no root, secretos en ENV, archivos setuid, etc.).
+# Falla desde nivel WARN.
+#
+# CIS-DI-0006 (falta HEALTHCHECK) se ignora a propósito: las imágenes son
+# distroless/scratch y el healthcheck se define en docker-compose.
+name: Seguridad · Dockle
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  dockle:
+    name: Dockle (${{ matrix.servicio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: imagen-${{ matrix.servicio }}
+          path: ${{ runner.temp }}
+
+      - name: Dockle sobre el .tar de la imagen
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/imagen.tar:/imagen.tar:ro" \
+            goodwithtech/dockle:v0.4.14 \
+            --input /imagen.tar \
+            --exit-code 1 --exit-level warn \
+            -i CIS-DI-0006

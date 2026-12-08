@@ -1,0 +1,36 @@
+# Etapa 4 · IMAGEN · Trivy: busca CVEs en los paquetes de la imagen.
+# Falla con HIGH/CRITICAL que ya tengan arreglo disponible
+# (ignore-unfixed: sin parche no hay nada que el equipo pueda hacer).
+name: Seguridad · Trivy imagen
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    name: Trivy imagen (${{ matrix.servicio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: imagen-${{ matrix.servicio }}
+          path: ${{ runner.temp }}
+
+      - name: Cargar la imagen
+        run: docker load -i "$RUNNER_TEMP/imagen.tar"
+
+      - name: Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: entradasya-${{ matrix.servicio }}:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

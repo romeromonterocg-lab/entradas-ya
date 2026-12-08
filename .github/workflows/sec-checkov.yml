@@ -1,0 +1,35 @@
+# Etapa 2 · DOCKERFILE · Checkov (EXTRA): políticas de seguridad sobre el
+# Dockerfile (usuario, tags, ADD, etc.). Falla si algún check no pasa.
+#
+# CKV_DOCKER_2 (falta HEALTHCHECK) se omite a propósito: las imágenes
+# finales son distroless/scratch (sin shell ni curl), así que el healthcheck
+# se define en docker-compose, no en el Dockerfile.
+name: Seguridad · Checkov
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checkov:
+    name: Checkov (${{ matrix.servicio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkov sobre Dockerfile.prod
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          file: ${{ matrix.servicio }}/Dockerfile.prod
+          framework: dockerfile
+          skip_check: CKV_DOCKER_2
+          soft_fail: false
+          quiet: true

@@ -22,4 +22,6 @@ COPY src ./src
 
 EXPOSE 3001
 # distroless ya trae "node" como ENTRYPOINT: aquí solo va el script
+# distroless :nonroot ya corre como UID 65532; se declara para que los escaneres lo vean
+USER 65532:65532
 CMD ["src/index.js"]

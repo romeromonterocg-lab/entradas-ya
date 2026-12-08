@@ -1,0 +1,28 @@
+# Etapa 2 · DOCKERFILE · Hadolint: lint de los Dockerfile.prod (malas
+# prácticas: latest, root, ADD, etc.). Falla desde severidad "warning".
+name: Seguridad · Hadolint
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hadolint:
+    name: Hadolint (${{ matrix.servicio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Revisar Dockerfile.prod
+        run: |
+          docker run --rm -i hadolint/hadolint:v2.12.0 \
+            hadolint --failure-threshold warning - \
+            < "${{ matrix.servicio }}/Dockerfile.prod"

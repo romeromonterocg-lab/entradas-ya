@@ -23,3 +23,6 @@ COPY --from=build /app/dist /usr/share/nginx/html
 
 # 8080 porque un usuario sin root no puede abrir puertos < 1024
 EXPOSE 8080
+# La imagen ya corre como "nginx" (UID 101); se declara USER para que los
+# escáneres de Dockerfile (Trivy DS002, Checkov CKV_DOCKER_3) lo vean.
+USER 101

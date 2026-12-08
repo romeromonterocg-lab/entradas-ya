@@ -1,0 +1,106 @@
+# =====================================================================
+#  EntradasYa - PIPELINE DE SEGURIDAD (orquestador)
+#
+#  Cada escáner vive en su propio workflow (archivos sec-*.yml) y este
+#  archivo los encadena por ETAPAS. Si un escáner encuentra un problema
+#  de seguridad, su job falla y las etapas siguientes NO se ejecutan.
+#
+#    1 CÓDIGO       Gitleaks · Semgrep · OSV-Scanner(extra)
+#         ↓
+#    2 DOCKERFILE   Hadolint · Trivy config · Checkov(extra)
+#         ↓
+#    3 BUILD        se construyen las 8 imágenes (Dockerfile.prod) UNA vez
+#         ↓
+#    4 IMAGEN       Trivy · Grype · Dockle · Tenable(extra)
+#         ↓
+#    5 FIRMA        push a GHCR + cosign sign  →  cosign verify (puerta)
+#
+#  Las imágenes se generan en la etapa 3 y solo después de pasar los
+#  escaneos de código y Dockerfile. Los CONTENEDORES no se crean aquí:
+#  se levantan con docker compose, que primero verifica la firma.
+# =====================================================================
+name: Pipeline de seguridad
+
+on:
+  push:
+    branches: [main, practica-docker-optimizada]
+  pull_request:
+  workflow_dispatch: # se puede lanzar a mano desde la pestaña Actions
+
+# Un solo pipeline por rama: si llega otro commit, se cancela el anterior
+concurrency:
+  group: seguridad-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ------------------------ ETAPA 1: CÓDIGO ------------------------
+  gitleaks:
+    name: 1 · Código · Gitleaks
+    uses: ./.github/workflows/sec-gitleaks.yml
+
+  semgrep:
+    name: 1 · Código · Semgrep
+    uses: ./.github/workflows/sec-semgrep.yml
+
+  osv:
+    name: 1 · Código · OSV-Scanner
+    uses: ./.github/workflows/sec-osv.yml
+
+  # ---------------------- ETAPA 2: DOCKERFILE ----------------------
+  hadolint:
+    name: 2 · Dockerfile · Hadolint
+    needs: [gitleaks, semgrep, osv]
+    uses: ./.github/workflows/sec-hadolint.yml
+
+  trivy-config:
+    name: 2 · Dockerfile · Trivy config
+    needs: [gitleaks, semgrep, osv]
+    uses: ./.github/workflows/sec-trivy-config.yml
+
+  checkov:
+    name: 2 · Dockerfile · Checkov
+    needs: [gitleaks, semgrep, osv]
+    uses: ./.github/workflows/sec-checkov.yml
+
+  # ------------------------- ETAPA 3: BUILD -------------------------
+  build:
+    name: 3 · Build de las 8 imágenes
+    needs: [hadolint, trivy-config, checkov]
+    uses: ./.github/workflows/build-imagenes.yml
+
+  # ----------------------- ETAPA 4: IMAGEN -------------------------
+  trivy-imagen:
+    name: 4 · Imagen · Trivy
+    needs: [build]
+    uses: ./.github/workflows/sec-trivy-imagen.yml
+
+  grype:
+    name: 4 · Imagen · Grype
+    needs: [build]
+    uses: ./.github/workflows/sec-grype.yml
+
+  dockle:
+    name: 4 · Imagen · Dockle
+    needs: [build]
+    uses: ./.github/workflows/sec-dockle.yml
+
+  tenable:
+    name: 4 · Imagen · Tenable
+    needs: [build]
+    uses: ./.github/workflows/sec-tenable.yml
+    secrets: inherit
+
+  # ------------------------ ETAPA 5: FIRMA --------------------------
+  # No corre en pull requests (ahí el token es de solo lectura).
+  firmar:
+    name: 5 · Publicar, firmar y verificar
+    if: github.event_name != 'pull_request'
+    needs: [trivy-imagen, grype, dockle, tenable]
+    uses: ./.github/workflows/firmar-imagenes.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write

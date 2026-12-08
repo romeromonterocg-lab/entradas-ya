@@ -1,0 +1,37 @@
+# Etapa 2 · DOCKERFILE · Trivy config: busca errores de configuración en
+# el Dockerfile (corre como root, sin USER, etc.). Falla con HIGH/CRITICAL.
+name: Seguridad · Trivy config
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-config:
+    name: Trivy config (${{ matrix.servicio }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
+    steps:
+      - uses: actions/checkout@v4
+
+      # Se escanea solo el Dockerfile.prod (el de producción), copiado con el
+      # nombre "Dockerfile" para que Trivy lo reconozca.
+      - name: Preparar el Dockerfile a escanear
+        run: |
+          mkdir -p "$RUNNER_TEMP/scan"
+          cp "${{ matrix.servicio }}/Dockerfile.prod" "$RUNNER_TEMP/scan/Dockerfile"
+
+      - name: Trivy config
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: ${{ runner.temp }}/scan
+          severity: HIGH,CRITICAL
+          exit-code: "1"

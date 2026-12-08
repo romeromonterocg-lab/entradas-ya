@@ -1,0 +1,15 @@
+# Configuración de Gitleaks: usa TODAS las reglas por defecto y solo permite
+# los dos valores de prueba que están escritos a propósito en comandos*.ps1
+# (JWT_SECRET e INTERNAL_TOKEN de desarrollo). Cualquier otro secreto falla.
+title = "EntradasYa - gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Valores de prueba documentados en comandos*.ps1"
+regexTarget = "match"
+regexes = [
+  '''secreto_jwt_de_prueba_cambiar_123456''',
+  '''clave_interna_de_prueba_123456''',
+]

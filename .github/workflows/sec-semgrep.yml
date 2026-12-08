@@ -1,0 +1,29 @@
+# Etapa 1 · CÓDIGO · Semgrep (SAST): busca código inseguro (inyección SQL,
+# eval, XSS, etc.). Falla si hay hallazgos de severidad ERROR.
+# Para endurecerlo, agregar otro "--severity WARNING".
+name: Seguridad · Semgrep
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep (SAST)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Analizar el código
+        # Las reglas se bajan de semgrep.dev (por eso la imagen va sin tag fijo:
+        # se actualiza sola). --error = exit 1 si hay hallazgos.
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:latest \
+            semgrep scan \
+            --config p/default --config p/owasp-top-ten \
+            --severity ERROR --error --metrics=off \
+            --exclude node_modules --exclude docs
