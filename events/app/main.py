@@ -5,6 +5,7 @@ from datetime import datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from psycopg import sql
 from pydantic import BaseModel, Field
 
 from . import db
@@ -164,11 +165,14 @@ def editar_evento(evento_id: int, datos: EventoUpdate, usuario: dict = Depends(o
         if evento["estado"] == "cancelado":
             raise HTTPException(409, "No se puede editar un evento cancelado")
         if cambios:
-            columnas = ", ".join(f"{c} = %s" for c in cambios)
-            conn.execute(
-                f"UPDATE eventos SET {columnas} WHERE id = %s",
-                (*cambios.values(), evento_id),
+            # Los nombres de columna se arman con sql.Identifier (psycopg los cita
+            # como identificadores) y los valores van como parámetros %s: nada del
+            # cliente se concatena como texto dentro del SQL.
+            asignaciones = sql.SQL(", ").join(
+                sql.SQL("{} = %s").format(sql.Identifier(c)) for c in cambios
             )
+            consulta = sql.SQL("UPDATE eventos SET {} WHERE id = %s").format(asignaciones)
+            conn.execute(consulta, (*cambios.values(), evento_id))
         return _evento_con_sectores(conn, evento_id)
 
 

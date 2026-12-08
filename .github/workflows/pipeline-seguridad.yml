@@ -91,7 +91,9 @@ jobs:
     name: 4 · Imagen · Tenable
     needs: [build]
     uses: ./.github/workflows/sec-tenable.yml
-    secrets: inherit
+    # solo el secreto que necesita (no "secrets: inherit", que pasaría todos)
+    secrets:
+      TENABLE_API_TOKEN: ${{ secrets.TENABLE_API_TOKEN }}
 
   # ------------------------ ETAPA 5: FIRMA --------------------------
   # No corre en pull requests (ahí el token es de solo lectura).

@@ -16,6 +16,9 @@ on:
         description: "Si es true y falta TENABLE_API_TOKEN, el job falla"
         type: boolean
         default: false
+    secrets:
+      TENABLE_API_TOKEN:
+        required: false
 
 permissions:
   contents: read
