@@ -1,0 +1,22 @@
+# Excepciones de Trivy: SOLO se aplican a auth y notifications
+# (ver trivyignores en .github/workflows/sec-trivy-imagen.yml).
+#
+# Motivo: estas dos imágenes usan gcr.io/distroless/nodejs22-debian12, que no
+# tiene apt, así que no se pueden parchar desde nuestro Dockerfile. Debian ya
+# publicó la corrección de libssl3, pero la imagen distroless todavía no la
+# trae. Node.js lleva su propio OpenSSL embebido y no carga el libssl3 del
+# sistema, de modo que estas CVE no alcanzan al proceso de la aplicación.
+# Comprobación (debe imprimir "false"):
+#   docker run --rm --entrypoint /nodejs/bin/node \
+#     gcr.io/distroless/nodejs22-debian12:nonroot \
+#     -p "process.config.variables.node_shared_openssl"
+#
+# Cada línea vence: pasada la fecha, el pipeline vuelve a fallar y hay que
+# revisar si la imagen base ya trae el parche (entonces se borra la línea).
+CVE-2026-31789 exp:2027-01-31
+CVE-2026-28387 exp:2027-01-31
+CVE-2026-28388 exp:2027-01-31
+CVE-2026-28389 exp:2027-01-31
+CVE-2026-28390 exp:2027-01-31
+CVE-2026-45447 exp:2027-01-31
+CVE-2026-84782 exp:2027-01-31

@@ -4,6 +4,13 @@
 #
 # CIS-DI-0006 (falta HEALTHCHECK) se ignora a propósito: las imágenes son
 # distroless/scratch y el healthcheck se define en docker-compose.
+#
+# Falsos positivos de las imágenes base oficiales (no de nuestras capas):
+#  - DKL-DI-0005 (events, tickets): la capa de python:3.12-slim limpia apt
+#    con "apt-get dist-clean", que Dockle no reconoce (solo busca
+#    "rm -rf /var/lib/apt/lists"). Nuestras capas sí lo hacen con rm -rf.
+#  - KEY_SHA512 (web): nginx lo usa en la compilación para verificar la
+#    llave de firma de sus paquetes; es una huella pública, no una clave.
 name: Seguridad · Dockle
 
 on:
@@ -33,4 +40,5 @@ jobs:
             goodwithtech/dockle:v0.4.14 \
             --input /imagen.tar \
             --exit-code 1 --exit-level warn \
-            -i CIS-DI-0006
+            -i CIS-DI-0006 -i DKL-DI-0005 \
+            -ak KEY_SHA512

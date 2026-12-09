@@ -50,6 +50,18 @@ Ninguno. `GITHUB_TOKEN` lo pone GitHub y los 6 escáneres corren sin cuenta exte
 - **CyberLens:** [cyberlens.com](https://cyberlens.com/) es una consultora de ciberseguridad; no publica CLI, GitHub Action ni API para correr en un pipeline. Por eso no hay un workflow de CyberLens. Si el docente se refería a otra herramienta, se agrega como otro `sec-*.yml` y una línea en `pipeline-seguridad.yml`.
 - **Escáneres que se probaron y se quitaron:** OSV-Scanner (dependencias), Trivy config (Dockerfile), Grype (CVEs) y Tenable (nube, necesita un token de cuenta; sin él solo emitía un aviso y no escaneaba). Los dos primeros se solapaban con Trivy imagen, que ya revisa las dependencias dentro de la imagen. Siguen en el historial de git por si se quieren recuperar.
 - **Healthcheck:** Checkov (`CKV_DOCKER_2`) y Dockle (`CIS-DI-0006`) piden `HEALTHCHECK` en el Dockerfile. Se ignoran porque las imágenes finales son distroless/scratch (sin shell ni curl); el healthcheck va en `docker-compose.yml`.
+- **Dos falsos positivos de Dockle en imágenes base oficiales:** `DKL-DI-0005` (la capa de `python:3.12-slim` limpia apt con `apt-get dist-clean`, que Dockle no reconoce; nuestras capas sí usan `rm -rf /var/lib/apt/lists`) y la variable `KEY_SHA512` de nginx (huella pública de la llave de firma de sus paquetes, no una clave). Se ignoran en `sec-dockle.yml` con su explicación.
+- **Excepción de Trivy con vencimiento (`.trivyignore`):** `auth` y `notifications` usan `distroless/nodejs22-debian12`, que no tiene apt, y su `libssl3` trae 7 CVE que Debian ya corrigió pero la imagen base todavía no. Node usa su propio OpenSSL embebido, así que no cargan ese `libssl3`; el archivo trae el comando para comprobarlo. La excepción solo se aplica a esos dos servicios y vence el 2027-01-31: pasada esa fecha el pipeline vuelve a fallar y hay que revisarla.
+- **Build sin caché:** `build-imagenes.yml` usa `pull: true` y `no-cache: true`. Con caché de capas, un `apt-get upgrade` o `apk upgrade` guardado dejaría pasar CVE nuevos.
+
+## Hallazgos de la primera ejecución de la etapa 4
+
+| Servicio | Hallazgo | Solución |
+|---|---|---|
+| `events`, `tickets` | Starlette 0.41.3 (3 CVE HIGH), `openssl`/`libssl3t64` y `libzstd1` de Debian | FastAPI 0.135.4 + Starlette 1.10.0; `apt-get upgrade` en la imagen final |
+| `web` | 31 CVE (openssl, zlib, musl, busybox, pcre2) por nginx 1.27 sobre Alpine 3.21.3 | nginx `stable-alpine-slim` + `apk upgrade` |
+| `auth`, `notifications` | 7 CVE de `libssl3` en distroless Debian 12 | Excepción con vencimiento (`.trivyignore`) |
+| `events`, `tickets`, `web` | Dockle: 2 falsos positivos de imágenes base | `-i DKL-DI-0005` y `-ak KEY_SHA512` |
 - **CVEs sin parche:** Trivy bloquea solo vulnerabilidades `HIGH`+ que ya tienen versión corregida (`ignore-unfixed`). Quitar esa opción lo hace más estricto.
 - **Gitleaks:** `.gitleaks.toml` usa las reglas por defecto y solo permite los dos valores de prueba de `comandos*.ps1`.
 - **`web/Dockerfile.prod`:** se agregó `USER 101`. La imagen `nginx-unprivileged` ya corría sin root; la línea hace que Hadolint y Checkov lo detecten.

@@ -37,8 +37,10 @@ jobs:
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           provenance: false
           sbom: false
-          cache-from: type=gha,scope=${{ matrix.servicio }}
-          cache-to: type=gha,scope=${{ matrix.servicio }},mode=max
+          # Sin caché de capas y con la base siempre al día: si no, un
+          # "apt-get upgrade" cacheado dejaría pasar CVE nuevos.
+          pull: true
+          no-cache: true
 
       - uses: actions/upload-artifact@v4
         with:

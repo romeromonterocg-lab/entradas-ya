@@ -34,3 +34,6 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+          # Excepción con fecha de vencimiento solo para auth y notifications
+          # (distroless sin apt). Ver .trivyignore
+          trivyignores: ${{ (matrix.servicio == 'auth' || matrix.servicio == 'notifications') && '.trivyignore' || '' }}

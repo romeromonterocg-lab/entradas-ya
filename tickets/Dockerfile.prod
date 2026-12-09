@@ -21,6 +21,13 @@ ENV PYTHONUNBUFFERED=1 \
     PORT=3004
 WORKDIR /app
 
+# Parches de seguridad de Debian que la imagen base aún no incluye
+# (openssl, zstd). Se limpian las listas de apt para no dejar caché.
+RUN set -eux; \
+    apt-get update; \
+    apt-get upgrade -y --no-install-recommends; \
+    rm -rf /var/lib/apt/lists/*
+
 RUN useradd --system --no-create-home --uid 10001 app \
     && mkdir -p /app/storage && chown app:app /app/storage
 # /app/storage = carpeta de los PDF (en producción va montada como volumen)
