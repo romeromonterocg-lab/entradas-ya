@@ -1,5 +1,7 @@
 # Excepciones de Trivy: SOLO se aplican a auth y notifications
 # (ver trivyignores en .github/workflows/sec-trivy-imagen.yml).
+# Este archivo NO se llama .trivyignore a propósito: Trivy leería ese nombre
+# solo en cualquier escaneo y las excepciones valdrían para los 8 servicios.
 #
 # Motivo: estas dos imágenes usan gcr.io/distroless/nodejs22-debian12, que no
 # tiene apt, así que no se pueden parchar desde nuestro Dockerfile. Debian ya

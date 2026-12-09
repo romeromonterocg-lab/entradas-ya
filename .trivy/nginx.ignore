@@ -1,0 +1,23 @@
+# Excepciones de Trivy: SOLO se aplican a web
+# (ver trivyignores en .github/workflows/sec-trivy-imagen.yml).
+#
+# Motivo: Trivy ya marca la 1.30.7 de nginx como versión corregida (6 CVE, de
+# la base de datos del 2026-12-09), pero la imagen nginxinc/nginx-unprivileged
+# todavía trae la 1.30.6-r1 y el repositorio de
+# Alpine tampoco tiene aún la nueva (apk upgrade no la encuentra), así que hoy
+# no existe una imagen corregida a la que actualizar.
+#
+# Por qué no alcanzan a esta aplicación: nginx.prod.conf sirve archivos
+# estáticos y hace proxy a los servicios internos por HTTP simple en el
+# puerto 8080. No usa TLS, HTTP/2, HTTP/3, el módulo de correo ni la
+# directiva "resolver", que son las funciones donde están estos fallos
+# (según el título que publica Trivy de cada CVE).
+#
+# Vence pronto a propósito. Al vencer, el pipeline vuelve a fallar: hay que
+# re-ejecutarlo y, si la imagen ya trae nginx 1.30.7 o más, borrar este archivo.
+CVE-2026-113425 exp:2026-12-22
+CVE-2026-121810 exp:2026-12-22
+CVE-2026-123007 exp:2026-12-22
+CVE-2026-123633 exp:2026-12-22
+CVE-2026-118899 exp:2026-12-22
+CVE-2026-123634 exp:2026-12-22

@@ -19,6 +19,9 @@ jobs:
       matrix:
         servicio: [auth, events, tickets, orders, checkin, payments, notifications, web]
     steps:
+      # El repo hace falta para leer los archivos de excepciones (.trivy/*.ignore)
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: imagen-${{ matrix.servicio }}
@@ -34,6 +37,6 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-          # Excepción con fecha de vencimiento solo para auth y notifications
-          # (distroless sin apt). Ver .trivyignore
-          trivyignores: ${{ (matrix.servicio == 'auth' || matrix.servicio == 'notifications') && '.trivyignore' || '' }}
+          # Excepciones con fecha de vencimiento, una lista por tipo de imagen
+          # (ver .trivy/). Los demás servicios no tienen ninguna.
+          trivyignores: ${{ (matrix.servicio == 'auth' || matrix.servicio == 'notifications') && '.trivy/distroless.ignore' || (matrix.servicio == 'web' && '.trivy/nginx.ignore' || '') }}
