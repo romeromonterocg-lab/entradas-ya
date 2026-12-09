@@ -8,21 +8,17 @@ Rama: `practica-docker-optimizada`. Se ejecuta en cada push (a `main` y a esta r
 1 CÓDIGO ──► 2 DOCKERFILE ──► 3 BUILD ──► 4 IMAGEN ──► 5 FIRMA
 ```
 
-Cada escáner está en **su propio workflow** (`.github/workflows/sec-*.yml`) y `pipeline-seguridad.yml` los encadena con `needs`. Si un escáner falla, las etapas siguientes no se ejecutan.
+Son **6 escáneres, 2 por área** (código, Dockerfile e imagen), sin herramientas repetidas: no se cuenta dos veces la misma herramienta (por eso Trivy solo aparece en la imagen) ni dos que hagan lo mismo (Grype repetiría los CVE que ya revisa Trivy). Cada escáner está en **su propio workflow** (`.github/workflows/sec-*.yml`) y `pipeline-seguridad.yml` los encadena con `needs`. Si un escáner falla, las etapas siguientes no se ejecutan.
 
 | Etapa | Qué revisa | Escáner (workflow) | Se detiene si… |
 |---|---|---|---|
-| 1 Código | Secretos en el código e historial | Gitleaks (`sec-gitleaks`) | encuentra cualquier secreto |
 | 1 Código | Código inseguro (SAST) | Semgrep (`sec-semgrep`) | hay hallazgos `ERROR` |
-| 1 Código | Dependencias vulnerables | **OSV-Scanner** · extra (`sec-osv`) | hay una vulnerabilidad conocida |
+| 1 Código | Secretos en el código e historial | Gitleaks (`sec-gitleaks`) | encuentra cualquier secreto |
 | 2 Dockerfile | Malas prácticas | Hadolint (`sec-hadolint`) | hay `warning` o peor |
-| 2 Dockerfile | Errores de configuración | Trivy config (`sec-trivy-config`) | hay `HIGH`/`CRITICAL` |
-| 2 Dockerfile | Políticas de seguridad | **Checkov** · extra (`sec-checkov`) | falla un check |
+| 2 Dockerfile | Políticas de seguridad | Checkov (`sec-checkov`) | falla un check |
 | 3 Build | — genera las 8 imágenes — | BuildKit (`build-imagenes`) | falla el build |
-| 4 Imagen | CVEs en paquetes | Trivy (`sec-trivy-imagen`) | `HIGH`/`CRITICAL` con parche disponible |
-| 4 Imagen | CVEs, otra base de datos | Grype (`sec-grype`) | `high` o más, con parche |
+| 4 Imagen | CVEs en paquetes y dependencias | Trivy (`sec-trivy-imagen`) | `HIGH`/`CRITICAL` con parche disponible |
 | 4 Imagen | CIS Docker Benchmark | Dockle (`sec-dockle`) | hay `WARN` o peor |
-| 4 Imagen | Escaneo en la nube de Tenable | **Tenable** · extra (`sec-tenable`) | `high` o más (requiere token) |
 | 5 Firma | Publica en GHCR y firma | cosign (`firmar-imagenes`) | falla el push o la firma |
 | 5 Firma | Verifica la firma | `cosign verify` (job `verificar`) | la imagen no está firmada por este workflow |
 
@@ -47,19 +43,16 @@ No corre en pull requests (ahí el token es de solo lectura).
 
 ## Secretos necesarios
 
-| Secreto | Para qué | Si falta |
-|---|---|---|
-| `TENABLE_API_TOKEN` | Escaneo con Tenable (se genera en la consola de Tenable: Settings → Integrations → GitHub Actions) | el job avisa con un warning y **no escanea**. Con `exigir-token: true` en `sec-tenable.yml`, falla |
-
-El resto no necesita secretos (`GITHUB_TOKEN` lo pone GitHub).
+Ninguno. `GITHUB_TOKEN` lo pone GitHub y los 6 escáneres corren sin cuenta externa.
 
 ## Decisiones que conviene conocer
 
-- **CyberLens:** [cyberlens.com](https://cyberlens.com/) es una consultora de ciberseguridad; no publica CLI, GitHub Action ni API para correr en un pipeline. Por eso no hay un workflow de CyberLens. Los tres escáneres extra son Tenable, OSV-Scanner y Checkov. Si el docente se refería a otra herramienta, se agrega como otro `sec-*.yml` y una línea en `pipeline-seguridad.yml`.
+- **CyberLens:** [cyberlens.com](https://cyberlens.com/) es una consultora de ciberseguridad; no publica CLI, GitHub Action ni API para correr en un pipeline. Por eso no hay un workflow de CyberLens. Si el docente se refería a otra herramienta, se agrega como otro `sec-*.yml` y una línea en `pipeline-seguridad.yml`.
+- **Escáneres que se probaron y se quitaron:** OSV-Scanner (dependencias), Trivy config (Dockerfile), Grype (CVEs) y Tenable (nube, necesita un token de cuenta; sin él solo emitía un aviso y no escaneaba). Los dos primeros se solapaban con Trivy imagen, que ya revisa las dependencias dentro de la imagen. Siguen en el historial de git por si se quieren recuperar.
 - **Healthcheck:** Checkov (`CKV_DOCKER_2`) y Dockle (`CIS-DI-0006`) piden `HEALTHCHECK` en el Dockerfile. Se ignoran porque las imágenes finales son distroless/scratch (sin shell ni curl); el healthcheck va en `docker-compose.yml`.
-- **CVEs sin parche:** Trivy y Grype bloquean solo vulnerabilidades `HIGH`+ que ya tienen versión corregida (`ignore-unfixed` / `only-fixed`). Quitar esas dos opciones lo hace más estricto.
+- **CVEs sin parche:** Trivy bloquea solo vulnerabilidades `HIGH`+ que ya tienen versión corregida (`ignore-unfixed`). Quitar esa opción lo hace más estricto.
 - **Gitleaks:** `.gitleaks.toml` usa las reglas por defecto y solo permite los dos valores de prueba de `comandos*.ps1`.
-- **`web/Dockerfile.prod`:** se agregó `USER 101`. La imagen `nginx-unprivileged` ya corría sin root; la línea hace que Trivy y Checkov lo detecten.
+- **`web/Dockerfile.prod`:** se agregó `USER 101`. La imagen `nginx-unprivileged` ya corría sin root; la línea hace que Hadolint y Checkov lo detecten.
 
 ## Cómo demostrar que el pipeline se detiene
 
@@ -67,4 +60,4 @@ El resto no necesita secretos (`GITHUB_TOKEN` lo pone GitHub).
 2. La etapa 1 (Gitleaks) falla en rojo y las etapas 2 a 5 aparecen como *skipped*.
 3. Revertir el commit y el pipeline vuelve a avanzar.
 
-Para probar la etapa 2, quitar `USER` de un `Dockerfile.prod`: Trivy config y Checkov fallan.
+Para probar la etapa 2, quitar `USER` de un `Dockerfile.prod`: Checkov falla.
