@@ -1,0 +1,255 @@
+# =====================================================================
+#  EntradasYa - los 8 servicios en docker compose, con imágenes FIRMADAS
+#
+#  Las imágenes salen de GHCR por DIGEST y solo se levantan si su firma
+#  (cosign, keyless) ya fue verificada. Por eso hay que correr antes:
+#
+#     .\verificar-firmas.ps1          (Windows)   ó   ./verificar-firmas.sh
+#     docker compose --env-file .env.firmado up -d
+#
+#  El script escribe .env.firmado con IMG_<SERVICIO>=<imagen>@sha256:...
+#  Sin ese archivo, compose se detiene con un error: no hay forma de
+#  levantar una imagen que no pasó la verificación.
+#
+#  Redes: "backend" es interna (sin salida a internet ni al host). Solo
+#  web está también en "frontend" y es el único servicio que publica un
+#  puerto (8080). Los demás se hablan por nombre de servicio.
+# =====================================================================
+name: entradasya
+
+# Opciones de seguridad comunes a los servicios de la app
+x-seguridad: &seguridad
+  init: true                          # proceso init: cierra bien con docker stop
+  read_only: true                     # sistema de archivos de solo lectura
+  tmpfs: [/tmp]                       # única carpeta escribible (en memoria)
+  cap_drop: [ALL]                     # sin capacidades especiales del kernel
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  cpus: 1
+  restart: unless-stopped
+  networks: [backend]
+
+# Tiempos del healthcheck (igual que en el compose visto en clase)
+x-salud: &salud
+  interval: 5s
+  timeout: 3s
+  retries: 5
+  start_period: 20s
+
+services:
+  # ---------------------------- infraestructura ----------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Cada servicio trae su init.sql (crea su usuario y su base). Postgres
+      # los ejecuta una sola vez, al crear el volumen, en orden alfabético.
+      - ./auth/db/init.sql:/docker-entrypoint-initdb.d/10-auth.sql:ro
+      - ./events/db/init.sql:/docker-entrypoint-initdb.d/20-events.sql:ro
+      - ./payments/db/init.sql:/docker-entrypoint-initdb.d/30-payments.sql:ro
+      - ./tickets/db/init.sql:/docker-entrypoint-initdb.d/40-tickets.sql:ro
+      - ./orders/db/init.sql:/docker-entrypoint-initdb.d/50-orders.sql:ro
+      - ./checkin/db/init.sql:/docker-entrypoint-initdb.d/60-checkin.sql:ro
+    healthcheck:
+      # -h 127.0.0.1 (TCP): durante la creación inicial Postgres solo escucha
+      # por socket, así que "healthy" llega cuando los init.sql ya corrieron.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      <<: *salud
+    restart: unless-stopped
+    networks: [backend]
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: mailpit
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      <<: *salud
+    restart: unless-stopped
+    networks: [backend]
+
+  # ------------------------------ la aplicación ------------------------------
+  auth:
+    image: "${IMG_AUTH:?Falta la imagen verificada, ejecuta primero verificar-firmas}"
+    container_name: auth
+    <<: *seguridad
+    mem_limit: 256m
+    environment:
+      DB_HOST: postgres
+      DB_NAME: auth_db
+      DB_USER: auth_user
+      DB_PASSWORD: auth_pass_dev
+      JWT_SECRET: ${JWT_SECRET:-secreto_jwt_de_prueba_cambiar_123456}
+    healthcheck:
+      # La imagen es distroless (sin curl ni wget): el chequeo usa el propio Node
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      <<: *salud
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  events:
+    image: "${IMG_EVENTS:?Falta la imagen verificada, ejecuta primero verificar-firmas}"
+    container_name: events
+    <<: *seguridad
+    mem_limit: 256m
+    environment:
+      DB_HOST: postgres
+      DB_NAME: events_db
+      DB_USER: events_user
+      DB_PASSWORD: events_pass_dev
+      JWT_SECRET: ${JWT_SECRET:-secreto_jwt_de_prueba_cambiar_123456}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:3002/health', timeout=3)"]
+      <<: *salud
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  payments:
+    image: "${IMG_PAYMENTS:?Falta la imagen verificada, ejecuta primero verificar-firmas}"
+    container_name: payments
+    <<: *seguridad
+    mem_limit: 128m
+    environment:
+      DB_HOST: postgres
+      DB_NAME: payments_db
+      DB_USER: payments_user
+      DB_PASSWORD: payments_pass_dev
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-clave_interna_de_prueba_123456}
+    healthcheck:
+      # Imagen scratch: el binario se consulta a sí mismo con -health
+      test: ["CMD", "/payments", "-health"]
+      <<: *salud
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  tickets:
+    image: "${IMG_TICKETS:?Falta la imagen verificada, ejecuta primero verificar-firmas}"
+    container_name: tickets
+    <<: *seguridad
+    mem_limit: 384m
+    environment:
+      DB_HOST: postgres
+      DB_NAME: tickets_db
+      DB_USER: tickets_user
+      DB_PASSWORD: tickets_pass_dev
+      JWT_SECRET: ${JWT_SECRET:-secreto_jwt_de_prueba_cambiar_123456}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-clave_interna_de_prueba_123456}
+    volumes:
+      - tickets-pdf:/app/storage        # PDF de las entradas
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:3004/health', timeout=3)"]
+      <<: *salud
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  notifications:
+    image: "${IMG_NOTIFICATIONS:?Falta la imagen verificada, ejecuta primero verificar-firmas}"
+    container_name: notifications
+    <<: *seguridad
+    mem_limit: 256m
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAIL_FROM: "EntradasYa <no-reply@entradasya.local>"
+      WEB_URL: http://localhost:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-clave_interna_de_prueba_123456}
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3005/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      <<: *salud
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
+  orders:
+    image: "${IMG_ORDERS:?Falta la imagen verificada, ejecuta primero verificar-firmas}"
+    container_name: orders
+    <<: *seguridad
+    mem_limit: 384m
+    environment:
+      DB_HOST: postgres
+      DB_NAME: orders_db
+      DB_USER: orders_user
+      DB_PASSWORD: orders_pass_dev
+      JWT_SECRET: ${JWT_SECRET:-secreto_jwt_de_prueba_cambiar_123456}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-clave_interna_de_prueba_123456}
+      EVENTS_URL: http://events:3002
+      PAYMENTS_URL: http://payments:3003
+      TICKETS_URL: http://tickets:3004
+      NOTIFICATIONS_URL: http://notifications:3005
+    healthcheck:
+      # Imagen chiseled (sin shell ni curl): el propio servicio se consulta con --health
+      test: ["CMD", "dotnet", "orders.dll", "--health"]
+      <<: *salud
+    depends_on:
+      postgres:
+        condition: service_healthy
+      events:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+      tickets:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+
+  checkin:
+    image: "${IMG_CHECKIN:?Falta la imagen verificada, ejecuta primero verificar-firmas}"
+    container_name: checkin
+    <<: *seguridad
+    mem_limit: 128m
+    environment:
+      DB_HOST: postgres
+      DB_NAME: checkin_db
+      DB_USER: checkin_user
+      DB_PASSWORD: checkin_pass_dev
+      JWT_SECRET: ${JWT_SECRET:-secreto_jwt_de_prueba_cambiar_123456}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-clave_interna_de_prueba_123456}
+      TICKETS_URL: http://tickets:3004
+    healthcheck:
+      test: ["CMD", "/checkin", "-health"]
+      <<: *salud
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tickets:
+        condition: service_healthy
+
+  # La web va última (nginx resuelve los nombres al arrancar) y es la ÚNICA
+  # puerta de entrada: publica el 8080 y está en las dos redes.
+  web:
+    image: "${IMG_WEB:?Falta la imagen verificada, ejecuta primero verificar-firmas}"
+    container_name: web
+    <<: *seguridad
+    networks: [frontend, backend]
+    mem_limit: 128m
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health.json"]
+      <<: *salud
+    depends_on:
+      auth:
+        condition: service_healthy
+      events:
+        condition: service_healthy
+      tickets:
+        condition: service_healthy
+      orders:
+        condition: service_healthy
+      checkin:
+        condition: service_healthy
+
+networks:
+  frontend: {}
+  backend:
+    internal: true      # sin salida a internet; solo comunicación entre servicios
+
+volumes:
+  pgdata:
+  tickets-pdf:

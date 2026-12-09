@@ -1,0 +1,11 @@
+# Solo para depurar en tu equipo. Se usa JUNTO con compose.yaml:
+#   docker compose --env-file .env.firmado -f compose.yaml -f compose.debug.yaml up -d
+# Abre el visor de correos (Mailpit) y Postgres, pero únicamente en localhost.
+# El compose normal NO publica nada más que web (8080).
+services:
+  mailpit:
+    ports: ["127.0.0.1:8025:8025"]
+    networks: [backend, frontend]
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+    networks: [backend, frontend]

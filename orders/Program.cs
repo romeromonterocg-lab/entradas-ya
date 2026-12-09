@@ -27,6 +27,23 @@ if (faltan.Count > 0)
 }
 
 var puerto = Env("PORT", "3006");
+
+// Modo "--health": lo usa el healthcheck de docker compose. La imagen es
+// chiseled (sin shell ni curl), así que el propio servicio se consulta a sí mismo.
+if (args.Length > 0 && args[0] == "--health")
+{
+    try
+    {
+        using var sonda = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        var respuesta = await sonda.GetAsync($"http://127.0.0.1:{puerto}/health");
+        return respuesta.IsSuccessStatusCode ? 0 : 1;
+    }
+    catch
+    {
+        return 1;
+    }
+}
+
 var cadenaBd = new NpgsqlConnectionStringBuilder
 {
     Host = Env("DB_HOST"), Port = int.Parse(Env("DB_PORT", "5432")), Database = Env("DB_NAME"),

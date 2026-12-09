@@ -296,7 +296,26 @@ func contarIngresos(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, map[string]any{"evento_id": id, "ingresos": total, "ultimo_ingreso": ultimo})
 }
 
+// sondear consulta el /health del propio servicio. Lo usa el healthcheck de
+// docker compose: la imagen es scratch (sin shell ni curl), así que el mismo
+// binario se llama a sí mismo con "-health". Devuelve el código de salida.
+func sondear() int {
+	cliente := http.Client{Timeout: 3 * time.Second}
+	resp, err := cliente.Get("http://127.0.0.1:" + env("PORT", "3007") + "/health")
+	if err != nil {
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-health" {
+		os.Exit(sondear())
+	}
 	dsn, puerto := cargarConfig()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

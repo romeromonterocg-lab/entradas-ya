@@ -1,0 +1,28 @@
+# =====================================================================
+#  Falco: monitoreo en tiempo de ejecución de los contenedores
+#  Se usa JUNTO con compose.yaml:
+#
+#    docker compose --env-file .env.firmado -f compose.yaml -f compose.falco.yaml up -d
+#    docker compose logs -f falco          <- aquí aparecen las alertas
+#
+#  Falco mira los syscalls del kernel (driver "modern eBPF", incluido en el
+#  binario: no hay que instalar nada en el equipo). Necesita kernel Linux
+#  con BTF; por eso corre privilegiado. Las reglas de EntradasYa están en
+#  falco/reglas-entradasya.yaml y se suman a las que ya trae Falco.
+# =====================================================================
+services:
+  falco:
+    # 0.45.2 y no 0.44.1: los kernels nuevos (WSL2 6.18, Ubuntu 6.8.0-151) rechazan el
+    # driver de 0.44.x (error 'signal_deliver ... invalid mem access scalar'). Arreglado en 0.45.1+.
+    image: falcosecurity/falco:0.45.2
+    container_name: falco
+    privileged: true
+    command: ["falco", "-o", "engine.kind=modern_ebpf"]
+    environment:
+      SKIP_DRIVER_LOADER: "1"       # el driver ya viene dentro del binario
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock   # nombres de los contenedores
+      - /proc:/host/proc:ro
+      - /etc:/host/etc:ro
+      - ./falco/reglas-entradasya.yaml:/etc/falco/rules.d/entradasya.yaml:ro
+    restart: unless-stopped

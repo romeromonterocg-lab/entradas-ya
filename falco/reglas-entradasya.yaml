@@ -1,0 +1,50 @@
+# =====================================================================
+#  Reglas de Falco para EntradasYa (se suman a las reglas por defecto)
+#
+#  Las imágenes de producción son read-only, sin shell (casi todas) y sin
+#  herramientas de red: dentro de un contenedor de la app NADIE debería
+#  abrir una shell, descargar nada ni instalar software. Si pasa, o es una
+#  prueba nuestra o es un atacante: por eso estas reglas avisan.
+#  Ver cómo provocarlas en docs/compose-y-firmas.md
+# =====================================================================
+
+- list: eya_contenedores
+  items: [auth, events, tickets, orders, checkin, payments, notifications, web]
+
+# Un proceso nuevo (execve) dentro de uno de los contenedores de la app
+- macro: eya_proceso_nuevo_en_app
+  condition: >
+    evt.type in (execve, execveat) and evt.dir = <
+    and container.id != host
+    and container.name in (eya_contenedores)
+
+- rule: EntradasYa - Shell abierta dentro de un contenedor de la app
+  desc: Alguien abrió una shell (sh, bash...) dentro de un contenedor de produccion
+  condition: eya_proceso_nuevo_en_app and proc.name in (sh, bash, ash, dash)
+  output: >
+    Shell abierta en contenedor de la app
+    (contenedor=%container.name usuario=%user.name comando=%proc.cmdline padre=%proc.pname)
+  priority: WARNING
+  tags: [container, shell, entradasya]
+
+# El healthcheck de web usa wget contra 127.0.0.1: se excluye para no avisar cada 5 s
+- rule: EntradasYa - Herramienta de red ejecutada dentro de un contenedor de la app
+  desc: curl, wget, nc o telnet dentro de un contenedor (descarga de malware o conexion saliente)
+  condition: >
+    eya_proceso_nuevo_en_app and proc.name in (curl, wget, nc, ncat, telnet)
+    and not proc.cmdline contains "127.0.0.1"
+  output: >
+    Herramienta de red en contenedor de la app
+    (contenedor=%container.name usuario=%user.name comando=%proc.cmdline)
+  priority: WARNING
+  tags: [container, network, entradasya]
+
+- rule: EntradasYa - Instalador de paquetes ejecutado dentro de un contenedor de la app
+  desc: apt, apk, pip o npm dentro de un contenedor en ejecucion (las imagenes son inmutables)
+  condition: >
+    eya_proceso_nuevo_en_app and proc.name in (apt, apt-get, dpkg, apk, pip, pip3, npm, yarn)
+  output: >
+    Instalador de paquetes en contenedor de la app
+    (contenedor=%container.name usuario=%user.name comando=%proc.cmdline)
+  priority: ERROR
+  tags: [container, supply_chain, entradasya]

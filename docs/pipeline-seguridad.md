@@ -27,7 +27,7 @@ Los escáneres de las etapas 2 y 4 corren en una matriz con los 8 servicios (`au
 ## ¿En qué etapa se generan las imágenes y los contenedores?
 
 - **Imágenes: etapa 3 (Build).** Se construyen una sola vez con `Dockerfile.prod` y se guardan como artefacto `.tar`. Solo se llega ahí si el código y los Dockerfile ya pasaron los escaneos. Las etapas 4 y 5 usan ese mismo `.tar`, por eso lo que se escanea es lo que se firma.
-- **Contenedores: no se crean en este pipeline.** Se levantan después, con `docker compose`, y solo con imágenes cuya firma se verificó (etapa 5). Ese paso va en la tarea de compose + Falco.
+- **Contenedores: no se crean en este pipeline.** Se levantan después, con `docker compose`, y solo con imágenes cuya firma se verificó (etapa 5). Ver `docs/compose-y-firmas.md` (compose, verificación de firmas y Falco).
 
 ## Imagen firmada
 
