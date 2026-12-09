@@ -51,7 +51,11 @@ jobs:
           IMG="ghcr.io/${OWNER,,}/entradasya-${SERVICIO}"
           docker tag "entradasya-${SERVICIO}:ci" "${IMG}:${SHA}"
           docker push "${IMG}:${SHA}"
-          DIGEST_REF="$(docker inspect --format '{{index .RepoDigests 0}}' "${IMG}:${SHA}")"
+          # El digest se lee del registro (igual que en el job "verificar").
+          # No se usa "docker inspect .RepoDigests": puede devolver el nombre
+          # local sin ghcr.io y cosign iría a buscar la imagen a Docker Hub.
+          DIGEST="$(docker buildx imagetools inspect "${IMG}:${SHA}" --format '{{.Manifest.Digest}}')"
+          DIGEST_REF="${IMG}@${DIGEST}"
           echo "Firmando ${DIGEST_REF}"
           cosign sign --yes "${DIGEST_REF}"
 
