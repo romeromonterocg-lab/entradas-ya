@@ -1,0 +1,16 @@
+# Lo aplica un administrador una vez:  kubectl apply -f k8s/06-cluster/base.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: entradasya
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+volumeBindingMode: WaitForFirstConsumer

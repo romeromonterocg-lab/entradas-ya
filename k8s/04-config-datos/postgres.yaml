@@ -1,0 +1,116 @@
+# Script que crea los 6 usuarios y bases. Las contraseñas salen del Secret.
+# Postgres lo ejecuta UNA sola vez, cuando el disco esta vacio.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: entradasya
+  labels:
+    app.kubernetes.io/part-of: entradasya
+data:
+  10-bases.sh: |
+    for s in auth events payments tickets orders checkin; do
+      var="$(echo "$s" | tr a-z A-Z)_DB_PASSWORD"
+      psql -v ON_ERROR_STOP=1 --username postgres -v pw="${!var}" <<SQL
+    CREATE USER ${s}_user WITH PASSWORD :'pw';
+    CREATE DATABASE ${s}_db OWNER ${s}_user;
+    SQL
+    done
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: entradasya
+  labels:
+    app: postgres
+    app.kubernetes.io/part-of: entradasya
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+        app.kubernetes.io/part-of: entradasya
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70        # usuario postgres de la imagen alpine
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+          ports:
+            - containerPort: 5432
+          env:
+            - name: PGDATA       # subcarpeta: el disco nuevo trae lost+found
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: entradasya-secrets, key: POSTGRES_PASSWORD}}
+            - name: AUTH_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: entradasya-secrets, key: AUTH_DB_PASSWORD}}
+            - name: EVENTS_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: entradasya-secrets, key: EVENTS_DB_PASSWORD}}
+            - name: PAYMENTS_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: entradasya-secrets, key: PAYMENTS_DB_PASSWORD}}
+            - name: TICKETS_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: entradasya-secrets, key: TICKETS_DB_PASSWORD}}
+            - name: ORDERS_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: entradasya-secrets, key: ORDERS_DB_PASSWORD}}
+            - name: CHECKIN_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: entradasya-secrets, key: CHECKIN_DB_PASSWORD}}
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          readinessProbe:   # por TCP: solo responde cuando la inicializacion termino
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: datos
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+  volumeClaimTemplates:
+    - metadata:
+        name: datos
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: entradasya
+  labels:
+    app: postgres
+    app.kubernetes.io/part-of: entradasya
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432

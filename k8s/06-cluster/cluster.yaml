@@ -1,0 +1,26 @@
+# eksctl create cluster -f k8s/06-cluster/cluster.yaml
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: entradasya
+  region: us-east-1
+iam:
+  withOIDC: true
+accessConfig:
+  authenticationMode: API_AND_CONFIG_MAP
+vpc:
+  nat:
+    gateway: Disable      # nodos en subredes publicas: evita pagar la puerta NAT
+managedNodeGroups:
+  - name: nodos
+    instanceType: t3.medium
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 2
+addons:
+  - name: vpc-cni
+  - name: coredns
+  - name: kube-proxy
+  - name: aws-ebs-csi-driver
+    wellKnownPolicies:
+      ebsCSIController: true

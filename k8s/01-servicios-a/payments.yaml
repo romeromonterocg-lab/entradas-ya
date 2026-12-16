@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+  namespace: entradasya
+  labels:
+    app: payments
+    app.kubernetes.io/part-of: entradasya
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payments
+  template:
+    metadata:
+      labels:
+        app: payments
+        app.kubernetes.io/part-of: entradasya
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: payments
+          # imagen firmada, fijada por digest (commit 39e8805)
+          image: ghcr.io/romeromonterocg-lab/entradasya-payments@sha256:6b85e84ba7d733e0105d0c11c287fe95c31a5716b163a553a6fa9bf4acf7037d
+          ports:
+            - containerPort: 3003
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: DB_PORT
+            - name: DB_NAME
+              value: "payments_db"
+            - name: DB_USER
+              value: "payments_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: PAYMENTS_DB_PASSWORD
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: INTERNAL_TOKEN
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 128Mi
+          readinessProbe:      # recibe trafico solo si responde
+            httpGet:
+              path: /health
+              port: 3003
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 6
+          livenessProbe:       # se reinicia si el proceso deja de escuchar
+            tcpSocket:
+              port: 3003
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+  namespace: entradasya
+  labels:
+    app: payments
+    app.kubernetes.io/part-of: entradasya
+spec:
+  type: ClusterIP
+  selector:
+    app: payments
+  ports:
+    - port: 3003
+      targetPort: 3003

@@ -1,0 +1,81 @@
+# Verifica las firmas y despliega k8s/ en EKS. No maneja valores secretos.
+# Se omite mientras no exista la variable AWS_ROLE_ARN.
+name: Desplegar en Kubernetes
+
+on:
+  push:
+    branches: [practica-docker-optimizada]
+    paths: ["k8s/**", ".github/workflows/desplegar-k8s.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: desplegar-k8s
+
+permissions:
+  contents: read
+  id-token: write   # credenciales temporales de AWS (OIDC)
+
+jobs:
+  desplegar:
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Verificar las firmas de las 8 imágenes
+        run: |
+          set -euo pipefail
+          imagenes=$(grep -rhoE 'ghcr\.io/romeromonterocg-lab/entradasya-[a-z]+@sha256:[0-9a-f]{64}' k8s/01-servicios-a k8s/02-servicios-b-web | sort -u)
+          test "$(echo "$imagenes" | wc -l)" -eq 8
+          for i in $imagenes; do
+            cosign verify "$i" \
+              --certificate-identity-regexp '^https://github\.com/romeromonterocg-lab/entradas-ya/\.github/workflows/firmar-imagenes\.yml@.+$' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            echo "OK $i"
+          done
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Conectar con el clúster
+        run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER || 'entradasya' }}"
+
+      - name: Configuración y datos
+        run: |
+          kubectl apply -f k8s/04-config-datos/
+          kubectl -n entradasya rollout status statefulset/postgres --timeout=300s
+          kubectl -n entradasya rollout status deployment/mailpit --timeout=180s
+
+      - name: Servicios
+        run: |
+          kubectl apply -f k8s/01-servicios-a/
+          for s in tickets notifications orders; do kubectl apply -f k8s/02-servicios-b-web/$s.yaml; done
+          for s in auth events payments checkin tickets notifications orders; do
+            kubectl -n entradasya rollout status deployment/$s --timeout=300s
+          done
+
+      - name: Web y dirección pública
+        run: |
+          set -euo pipefail
+          kubectl apply -f k8s/02-servicios-b-web/web.yaml
+          kubectl -n entradasya rollout status deployment/web --timeout=300s
+          kubectl -n entradasya wait service/web --for=jsonpath='{.status.loadBalancer.ingress[0].hostname}' --timeout=300s
+          HOST=$(kubectl -n entradasya get service web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          echo "URL=http://$HOST" >> "$GITHUB_ENV"
+          echo "Web: http://$HOST" >> "$GITHUB_STEP_SUMMARY"
+          kubectl -n entradasya patch configmap entradasya-config --type merge -p "{\"data\":{\"WEB_URL\":\"http://$HOST\"}}"
+          kubectl -n entradasya rollout restart deployment/notifications
+          kubectl -n entradasya rollout status deployment/notifications --timeout=180s
+
+      - name: Comprobación final
+        run: |
+          kubectl -n entradasya get all
+          # el DNS del balanceador puede tardar unos minutos en responder
+          for ruta in health.json api/auth/health api/events/health api/tickets/health api/orders/health api/checkin/health; do
+            curl -sSf --retry 30 --retry-delay 10 --retry-all-errors "$URL/$ruta"; echo
+          done
