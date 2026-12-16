@@ -1,0 +1,134 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+  namespace: entradasya
+  labels:
+    app: orders
+    app.kubernetes.io/part-of: entradasya
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+        app.kubernetes.io/part-of: entradasya
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: orders
+          # imagen firmada, fijada por digest (commit 39e8805)
+          image: ghcr.io/romeromonterocg-lab/entradasya-orders@sha256:d4901de9cdd4c3745e901925b753f3a62fe9c0eab6cc36f3fb08d73bf4666594
+          ports:
+            - containerPort: 3006
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: DB_PORT
+            - name: DB_NAME
+              value: "orders_db"
+            - name: DB_USER
+              value: "orders_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: ORDERS_DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: JWT_SECRET
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: INTERNAL_TOKEN
+            - name: EVENTS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: EVENTS_URL
+            - name: PAYMENTS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: PAYMENTS_URL
+            - name: TICKETS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: TICKETS_URL
+            - name: NOTIFICATIONS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: NOTIFICATIONS_URL
+            - name: HTTP_TIMEOUT_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: HTTP_TIMEOUT_MS
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 384Mi
+          readinessProbe:      # recibe trafico solo si responde
+            httpGet:
+              path: /health
+              port: 3006
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 6
+          livenessProbe:       # se reinicia si el proceso deja de escuchar
+            tcpSocket:
+              port: 3006
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+  namespace: entradasya
+  labels:
+    app: orders
+    app.kubernetes.io/part-of: entradasya
+spec:
+  type: ClusterIP
+  selector:
+    app: orders
+  ports:
+    - port: 3006
+      targetPort: 3006
