@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows: ["Pipeline de seguridad"]
     types: [completed]
-    branches: [main]
+    branches: [main,cinco]
   workflow_dispatch:
     inputs:
       image_sha:
