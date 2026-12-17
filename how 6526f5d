@@ -1,0 +1,52 @@
+[33m6526f5d[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mcinco[m[33m, [m[1;31morigin/cinco[m[33m)[m Autenticarse en AWS mediante OIDC (sin llaves permanentes
+[33m8a79ee6[m t
+[33m16245a6[m t
+[33m3f65d52[m ci(trivy): trivy/chisel.igmnore para sec-trivy-imagen.yml parche imagen orders
+[33m81c1a5d[m ci(trivy): trivy/chiseled.ignore con el parche :CVE-2026-136270 exp:2027-01-31
+[33ma3c29b1[m ci(trivy): agregar excepcion temporal CVE-2026-136270 con vencimiento 2027-01-31
+[33m87ead51[m pipeline-seguridad.yaml etapa 6 condiciones que  la rama rama main o cinco
+[33mcbe18a6[m Integración de la configuración del clúster EKS en la rama cinco
+[33md562dc4[m[33m ([m[1;31morigin/parte6-cluster-eks[m[33m, [m[1;32mparte6-cluster-eks[m[33m)[m Parte 6: README y politicas IAM (plantillas)
+[33mcb6d46d[m Parte 6: StorageClass gp3, namespace y prueba de disco
+[33mcdfa23c[m Parte 6: nodos m7i-flex.large
+[33m7377139[m Parte 6: configuración del clúster EKS
+[33m176eecf[m pipelines seguridad llama al piepeline despliegue-eks.yaml
+[33me6a51c0[m pipelines seguridad funciona en la ramas:main y cinco
+[33m50339b6[m pipelines funcionan unicamente en la ramas:main y cinco
+[33mb15c863[m[33m ([m[1;32mmejia[m[33m)[m despeues de ser rechazado por semgrep
+[33m9990ed5[m  workflow desplegar-eks.yml agregado
+[33m7d1a8c3[m c
+[33m39e8805[m[33m ([m[1;31morigin/practica-docker-optimizada[m[33m)[m falco: reglas reconocen contenedores por imagen
+[33m58c0271[m compose: puerto de depuracion 5433; verificar-firmas reconoce cosign de winget
+[33m70df3b4[m compose, verificacion de firmas y falco
+[33m6c978df[m firma: referencia por digest con el nombre completo de GHCR
+[33m18481f4[m trivy: checkout y excepciones separadas por tipo de imagen
+[33m96973af[m etapa 4: parches de imagen, FastAPI 0.135.4 y excepciones documentadas
+[33mae7161a[m pipeline: 6 escaneres de seguridad
+[33m90073bb[m pipeline: trivy-action a v0.36.0 (la etiqueta 0.28.0 fue eliminada)
+[33m908fca1[m seguridad: falso positivo de Semgrep documentado y payments a Go 1.27
+[33me538448[m seguridad: corregir hallazgos de Semgrep y actualizar dependencias vulnerables
+[33mb07919a[m pipeline: escaneres de seguridad (codigo, Dockerfile, imagen) y firma de imagenes
+[33mc193444[m Optimizacion: Dockerfile.prod, .dockerignore y comandos-optimizado.ps1
+[33m2f64c4b[m[33m ([m[1;31morigin/practica-docker[m[33m, [m[1;32mpractica-docker[m[33m)[m Agrega Dockerfile por servicio y comandos.ps1
+[33mfdebceb[m web: quitar el texto de las cuentas de prueba
+[33m01dee39[m web: botones de cuentas de prueba tambien en el servidor
+[33m139ceb4[m docs: bitacora del despliegue en VirtualBox y del pipeline
+[33mbf91dfe[m pipeline: despliegue automatico en el servidor con GitHub Actions; web: avisos legibles sobre fondo oscuro
+[33med03bdd[m docs: bitacora del despliegue en AWS y README principal
+[33m85c34ca[m web: login y registro en ventana emergente, nuevo control de ingreso, fondo degradado, hora en la cartelera e imagen rota con respaldo
+[33m7caa3a6[m web: sincronizar la sesion entre pestanas
+[33mfb36754[m web: elegir sector desde la lista y evitar que el traductor del navegador rompa la pagina
+[33m3b49acf[m deploy: nginx, servicios systemd y script de despliegue
+[33mef30d07[m deploy: script para crear bases de datos y archivos .env en el servidor Ubuntu
+[33m7019980[m web: nuevo diseno morado en portada, login, detalle del evento y panel del organizador
+[33m622d83e[m docs: bitacora con los problemas del desarrollo local
+[33m5f4340c[m web: interfaz React para cliente, organizador y portero
+[33md67cb55[m checkin: registro de ingresos con validacion en tickets, rechazo de reingreso y conteo por evento
+[33m7779ef1[m orders: flujo de compra events-payments-tickets-notifications con timeouts e historial
+[33mccd95b8[m notifications: correos de compra y bienvenida a Mailpit; auth: correo y nombre en el JWT
+[33mca58819[m tickets: entradas con codigo unico, PDF con QR, descarga y validacion
+[33m509c404[m payments: pago simulado, idempotente por orden y protegido con clave interna
+[33mede230f[m events: eventos, sectores, cupos y reservas; auth: sub del JWT como texto
+[33med5f2a0[m auth: registro, login, JWT y health
+[33m5186986[m Estructura inicial del proyecto EntradasYa
