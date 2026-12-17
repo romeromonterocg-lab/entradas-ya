@@ -1,0 +1,21 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "MisCredenciales",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetUser", "iam:GetLoginProfile", "iam:ChangePassword",
+        "iam:ListAccessKeys", "iam:CreateAccessKey", "iam:UpdateAccessKey",
+        "iam:DeleteAccessKey", "iam:GetAccessKeyLastUsed", "iam:ListMFADevices"
+      ],
+      "Resource": "arn:aws:iam::<CUENTA>:user/${aws:username}"
+    },
+    {
+      "Sid": "VerReglasDeContrasena",
+      "Effect": "Allow",
+      "Action": "iam:GetAccountPasswordPolicy",
+      "Resource": "*"
+    }
+  ]
+}
