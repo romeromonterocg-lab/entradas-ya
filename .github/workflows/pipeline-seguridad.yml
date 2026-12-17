@@ -25,7 +25,7 @@ name: Pipeline de seguridad
 
 on:
   push:
-    branches: [main, practica-docker-optimizada,cinco]
+    branches: [main,cinco]
   pull_request:
   workflow_dispatch: # se puede lanzar a mano desde la pestaña Actions
 
