@@ -1,0 +1,142 @@
+name: Desplegar en EKS
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      image_sha:
+        description: "SHA del commit cuyas imágenes firmadas se van a verificar y desplegar (vacío = commit actual)"
+        required: false
+        default: ""
+
+concurrency:
+  group: despliegue-eks-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+
+jobs:
+  desplegar:
+    name: Verificar firmas y desplegar en EKS
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Determinar SHA de las imágenes
+        id: target
+        env:
+          INPUT_SHA: ${{ github.event.inputs.image_sha }}
+          DEFAULT_SHA: ${{ github.sha }}
+        run: |
+          if [ -n "$INPUT_SHA" ]; then
+            SHA="$INPUT_SHA"
+          else
+            SHA="$DEFAULT_SHA"
+          fi
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "SHA objetivo: ${SHA}"
+
+      - name: Descargar código del repositorio
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+
+      - name: Iniciar sesión en GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Verificar firmas keyless de las 8 imágenes
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          SERVICIOS="auth events tickets orders checkin payments notifications web"
+          for SERVICIO in $SERVICIOS; do
+            IMG="ghcr.io/${OWNER,,}/entradasya-${SERVICIO}"
+            DIGEST="$(docker buildx imagetools inspect "${IMG}:${SHA}" --format '{{.Manifest.Digest}}')"
+            cosign verify "${IMG}@${DIGEST}" \
+              --certificate-identity-regexp "^https://github\.com/${REPO}/\.github/workflows/firmar-imagenes\.yml@.+$" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              > /dev/null
+            echo "OK firma válida: ${IMG}@${DIGEST}"
+          done
+
+      - name: Autenticarse en AWS mediante OIDC (sin llaves permanentes)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Configurar kubeconfig para EKS
+        env:
+          CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: |
+          aws eks update-kubeconfig \
+            --name "$CLUSTER_NAME" \
+            --region "$AWS_REGION"
+
+      - name: Aplicar manifiestos de k8s/ en orden
+        run: |
+          if [ ! -d "k8s" ]; then
+            echo "ERROR: No existe el directorio k8s/ en el repositorio."
+            exit 1
+          fi
+
+          # 1. Configuración y datos
+          if [ -d "k8s/04-config-datos" ]; then
+            kubectl apply -R -f k8s/04-config-datos -n entradasya
+          fi
+
+          if kubectl get statefulset postgres -n entradasya >/dev/null 2>&1; then
+            kubectl rollout status statefulset/postgres -n entradasya --timeout=180s
+          fi
+
+          # 2. Servicios backend (partes 1 y 2)
+          if [ -d "k8s/01-servicios-a" ]; then
+            kubectl apply -R -f k8s/01-servicios-a -n entradasya
+          fi
+
+          for svc in tickets orders notifications; do
+            if [ -d "k8s/02-servicios-b-web" ]; then
+              for f in k8s/02-servicios-b-web/*"${svc}"*.yaml k8s/02-servicios-b-web/*"${svc}"*.yml; do
+                [ -e "$f" ] || continue
+                kubectl apply -f "$f" -n entradasya
+              done
+            fi
+          done
+
+          # 3. Frontend web al final
+          if [ -d "k8s/02-servicios-b-web" ]; then
+            for f in k8s/02-servicios-b-web/*web*.yaml k8s/02-servicios-b-web/*web*.yml; do
+              [ -e "$f" ] || continue
+              kubectl apply -f "$f" -n entradasya
+            done
+          fi
+
+          for dep in $(kubectl get deployments -n entradasya -o name); do
+            echo "Esperando $dep..."
+            kubectl rollout status "$dep" -n entradasya --timeout=180s
+          done
+
+      - name: Comprobación final del clúster
+        run: |
+          echo "=== Estado de recursos en namespace entradasya ==="
+          kubectl get all -n entradasya
+          echo "=== Verificando que no haya pods en estado fallido ==="
+          NOT_READY=$(kubectl get pods -n entradasya --no-headers | grep -v -E 'Running|Completed' || true)
+          if [ -n "$NOT_READY" ]; then
+            echo "Hay pods que no están corriendo:"
+            echo "$NOT_READY"
+            exit 1
+          fi

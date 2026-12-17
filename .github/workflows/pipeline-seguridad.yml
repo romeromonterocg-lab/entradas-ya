@@ -25,7 +25,7 @@ name: Pipeline de seguridad
 
 on:
   push:
-    branches: [main, practica-docker-optimizada]
+    branches: [main,cinco]
   pull_request:
   workflow_dispatch: # se puede lanzar a mano desde la pestaña Actions
 
@@ -85,4 +85,15 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+# ---------------------- ETAPA 6: DESPLIEGUE -----------------------
+  desplegar-eks:
+    name: 6 · Desplegar en EKS
+    # Ajusta la rama a la rama acordada del grupo (por ejemplo, refs/heads/main o refs/heads/cinco)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [firmar]
+    uses: ./.github/workflows/desplegar-eks.yml
+    permissions:
+      contents: read
+      packages: read
       id-token: write

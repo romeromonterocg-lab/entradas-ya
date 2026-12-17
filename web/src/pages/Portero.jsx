@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { api, fechaCorta } from '../api.js';
 import { tipoDe } from '../components/TarjetaEvento.jsx';
+// Historial de lo que escaneó este portero (se guarda en este navegador por evento)
 
 const IconoCalendario = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" /></svg>
