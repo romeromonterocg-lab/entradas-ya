@@ -1,0 +1,23 @@
+﻿apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: entradasya
+  region: us-east-1
+iam:
+  withOIDC: true
+accessConfig:
+  authenticationMode: API_AND_CONFIG_MAP
+addons:
+  - name: vpc-cni
+  - name: coredns
+  - name: kube-proxy
+  - name: aws-ebs-csi-driver
+    wellKnownPolicies:
+      ebsCSIController: true
+managedNodeGroups:
+  - name: ng-1
+    instanceType: m7i-flex.large
+    minSize: 2
+    maxSize: 2
+    desiredCapacity: 2
+    volumeSize: 20
