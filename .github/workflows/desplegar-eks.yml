@@ -1,10 +1,7 @@
 name: Desplegar en EKS
 
 on:
-  workflow_run:
-    workflows: ["Pipeline de seguridad"]
-    types: [completed]
-    branches: [main,cinco]
+  workflow_call:
   workflow_dispatch:
     inputs:
       image_sha:
@@ -24,9 +21,6 @@ permissions:
 jobs:
   desplegar:
     name: Verificar firmas y desplegar en EKS
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -34,14 +28,10 @@ jobs:
       - name: Determinar SHA de las imágenes
         id: target
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           INPUT_SHA: ${{ github.event.inputs.image_sha }}
           DEFAULT_SHA: ${{ github.sha }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_run" ] && [ -n "$WORKFLOW_RUN_SHA" ]; then
-            SHA="$WORKFLOW_RUN_SHA"
-          elif [ -n "$INPUT_SHA" ]; then
+          if [ -n "$INPUT_SHA" ]; then
             SHA="$INPUT_SHA"
           else
             SHA="$DEFAULT_SHA"
