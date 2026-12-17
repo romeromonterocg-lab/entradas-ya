@@ -16,7 +16,7 @@ addons:
       ebsCSIController: true
 managedNodeGroups:
   - name: ng-1
-    instanceType: t3.medium
+    instanceType: m7i-flex.large
     minSize: 2
     maxSize: 2
     desiredCapacity: 2
