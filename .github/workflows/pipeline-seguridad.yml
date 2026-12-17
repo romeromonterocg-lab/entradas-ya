@@ -89,7 +89,7 @@ jobs:
 # ---------------------- ETAPA 6: DESPLIEGUE -----------------------
   desplegar-eks:
     name: 6 · Desplegar en EKS
-    # Ajusta la rama a la rama acordada del grupo (por ejemplo, refs/heads/main o refs/heads/cinco)
+    # Ajusta la rama a la rama acordada del grupo (por ejemplo, refs/heads/main o refs/heads/cinco).
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/cinco')
     needs: [firmar]
     uses: ./.github/workflows/desplegar-eks.yml
