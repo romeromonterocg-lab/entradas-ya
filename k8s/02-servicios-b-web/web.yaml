@@ -1,0 +1,81 @@
+# Unico Service publico. Nginx resuelve auth, events, tickets, orders y checkin
+# al arrancar: si falta alguno, el pod se reinicia hasta que existan.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: entradasya
+  labels:
+    app: web
+    app.kubernetes.io/part-of: entradasya
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        app.kubernetes.io/part-of: entradasya
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          # imagen firmada, fijada por digest (commit 39e8805)
+          image: ghcr.io/romeromonterocg-lab/entradasya-web@sha256:8fc79135a217f5aeeaf453be431ebe4685a81eac65b462947cd93368186806d7
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 128Mi
+          readinessProbe:      # recibe trafico solo si responde
+            httpGet:
+              path: /health.json
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 6
+          livenessProbe:       # se reinicia si el proceso deja de escuchar
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: entradasya
+  labels:
+    app: web
+    app.kubernetes.io/part-of: entradasya
+spec:
+  type: LoadBalancer
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
