@@ -41,6 +41,15 @@ poner el DNS en `WEB_URL` y reiniciar notifications:
     kubectl -n entradasya patch configmap entradasya-config --type merge -p '{"data":{"WEB_URL":"http://<DNS>"}}'
     kubectl -n entradasya rollout restart deployment/notifications
 
+## Probar sin balanceador (sin costo extra)
+
+El balanceador se cobra aparte y hay que avisar al dueño de la cuenta antes de crearlo.
+Para probar, `web` se despliega como ClusterIP y se abre con port-forward:
+
+    pwsh k8s/02-servicios-b-web/probar-sin-balanceador.ps1
+
+Ojo: `kubectl apply -f k8s/02-servicios-b-web/` y el pipeline sí crean el LoadBalancer.
+
 ## Prueba de punta a punta
 
     node k8s/02-servicios-b-web/prueba-e2e.mjs
