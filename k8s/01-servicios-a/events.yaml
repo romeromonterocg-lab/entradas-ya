@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: events
-          image: ghcr.io/romeromonterocg-lab/entradasya-events:dde9d389d9b7948c6c3128c3a636055afc0e0c04
+          image: ghcr.io/romeromonterocg-lab/entradasya-events@sha256:3224a01917a19d05bdc5f31c776edc94c50a318aacdd6054010b7e9c84c4d1d6
           ports:
             - containerPort: 3002
           env:

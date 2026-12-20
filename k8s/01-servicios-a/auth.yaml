@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: auth
-          image: ghcr.io/romeromonterocg-lab/entradasya-auth:dde9d389d9b7948c6c3128c3a636055afc0e0c04
+          image: ghcr.io/romeromonterocg-lab/entradasya-auth@sha256:9340c20fe4ead4cd54633d46a0a7d2509322b8df876814a29ab97d1f1eaf9dfb
           ports:
             - containerPort: 3001
           env:

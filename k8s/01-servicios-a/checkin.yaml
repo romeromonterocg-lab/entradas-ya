@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: checkin
-          image: ghcr.io/romeromonterocg-lab/entradasya-checkin:dde9d389d9b7948c6c3128c3a636055afc0e0c04
+          image: ghcr.io/romeromonterocg-lab/entradasya-checkin@sha256:a94f06d1001885f69826a3bbaa7b3888ea68374a00f4c825034c269043ef47bf
           ports:
             - containerPort: 3007
           env:
