@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: payments
-          image:ghcr.io/romeromonterocg-lab/entradasya-payments@sha256:6b85e84ba7d733e0105d0c11c287fe95c31a5716b163a553a6fa9bf4acf7037d
+          image: ghcr.io/romeromonterocg-lab/entradasya-payments@sha256:6b85e84ba7d733e0105d0c11c287fe95c31a5716b163a553a6fa9bf4acf7037d
           ports:
             - containerPort: 3003
           env:
