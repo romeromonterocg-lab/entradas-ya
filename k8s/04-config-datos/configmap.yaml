@@ -1,0 +1,21 @@
+# Variables NO secretas. WEB_URL la actualiza el pipeline con el DNS del balanceador.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: entradasya-config
+  namespace: entradasya
+  labels:
+    app.kubernetes.io/part-of: entradasya
+data:
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  EVENTS_URL: "http://events:3002"
+  PAYMENTS_URL: "http://payments:3003"
+  TICKETS_URL: "http://tickets:3004"
+  NOTIFICATIONS_URL: "http://notifications:3005"
+  SMTP_HOST: "mailpit"
+  SMTP_PORT: "1025"
+  MAIL_FROM: "EntradasYa <no-reply@entradasya.local>"
+  HTTP_TIMEOUT_MS: "5000"
+  JWT_EXPIRES_IN: "8h"
+  WEB_URL: "http://pendiente"
