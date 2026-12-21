@@ -1,0 +1,106 @@
+# /health comprueba el SMTP: no queda listo hasta que Mailpit responda.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifications
+  namespace: entradasya
+  labels:
+    app: notifications
+    app.kubernetes.io/part-of: entradasya
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notifications
+  template:
+    metadata:
+      labels:
+        app: notifications
+        app.kubernetes.io/part-of: entradasya
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: notifications
+          # imagen firmada, fijada por digest (commit 39e8805)
+          image: ghcr.io/romeromonterocg-lab/entradasya-notifications@sha256:c43cfc2484dfef4aaf333c1bd2dfef74e8dddec9f6966a2a84adf035c8cf30dd
+          ports:
+            - containerPort: 3005
+          env:
+            - name: SMTP_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: SMTP_HOST
+            - name: SMTP_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: SMTP_PORT
+            - name: MAIL_FROM
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: MAIL_FROM
+            - name: WEB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: WEB_URL
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: INTERNAL_TOKEN
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          readinessProbe:      # recibe trafico solo si responde
+            httpGet:
+              path: /health
+              port: 3005
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 6
+          livenessProbe:       # se reinicia si el proceso deja de escuchar
+            tcpSocket:
+              port: 3005
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifications
+  namespace: entradasya
+  labels:
+    app: notifications
+    app.kubernetes.io/part-of: entradasya
+spec:
+  type: ClusterIP
+  selector:
+    app: notifications
+  ports:
+    - port: 3005
+      targetPort: 3005

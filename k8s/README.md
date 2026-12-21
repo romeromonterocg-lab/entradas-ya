@@ -1,58 +1,71 @@
-# Parte 1 · Servicios A (`auth`, `events`, `payments`, `checkin`)
+# EntradasYa en Kubernetes (AWS EKS)
 
-**Responsable:** Daza Juan  
-**Namespace:** `entradasya`  
+| Carpeta | Parte | Contenido |
+|---|---|---|
+| `01-servicios-a` | 1 | auth, events, payments, checkin |
+| `02-servicios-b-web` | 2 | tickets, orders, notifications, web y prueba final |
+| `03-firmas` | 3 | digests y regla de verificación |
+| `04-config-datos` | 4 | ConfigMap, Secret, Postgres, Mailpit |
+| `06-cluster` | 6 | clúster, namespace, discos y accesos |
+| `../.github/workflows/desplegar-k8s.yml` | 5 | pipeline |
 
-Este módulo implementa los manifiestos de Kubernetes (`Deployment` y `Service`) para los 4 microservicios principales de **EntradasYa** en Amazon EKS, conectándolos con la configuración compartida del clúster y exponiéndolos internamente para los servicios `web` y `orders`.
+## Orden de aplicación
 
----
+    # 1. Clúster (parte 6; requiere aws y eksctl)
+    eksctl create cluster -f k8s/06-cluster/cluster.yaml
+    kubectl apply -f k8s/06-cluster/base.yaml
+    bash k8s/06-cluster/dar-acceso.sh <ARN de cada integrante>
+    bash k8s/06-cluster/crear-rol-pipeline.sh
 
-## 1. Resumen de Servicios
+    # 2. Secretos (parte 4), una sola vez y antes de Postgres
+    bash k8s/04-config-datos/crear-secretos.sh
 
-| Microservicio | Archivo | Puerto | Ruta DNS Interna | Base de Datos |
-| :--- | :--- | :---: | :--- | :--- |
-| **auth** | `auth.yaml` | `3001` | `http://auth:3001` | `auth_db` |
-| **events** | `events.yaml` | `3002` | `http://events:3002` | `events_db` |
-| **payments** | `payments.yaml` | `3003` | `http://payments:3003` | `payments_db` |
-| **checkin** | `checkin.yaml` | `3007` | `http://checkin:3007` | `checkin_db` |
+    # 3. Despliegue: lo hace el pipeline (Actions > Desplegar en Kubernetes)
 
----
+Cada integrante se conecta con:
 
-## 2. Dependencias e Integración
+    aws eks update-kubeconfig --name entradasya --region us-east-1
 
-* **Parte 6 (Infraestructura):** Permisos RBAC dentro del namespace `entradasya` en Amazon EKS.
-* **Parte 4 (Configuración y BD):** Consumen variables de red desde el ConfigMap `entradasya-config`, credenciales desde el Secret `entradasya-secrets` y se conectan al servicio interno `postgres:5432`.
-* **Parte 3 (Imágenes):** Utilizan las imágenes publicadas en GitHub Container Registry (`ghcr.io/romeromonterocg-lab/entradasya-*`).
-* **Entrega a `web` y `orders`:** Expone los 4 `Service` de tipo `ClusterIP` para comunicación interna segura.
+Aplicar a mano (solo para pruebas o para grabar el video):
 
----
+    kubectl apply -f k8s/04-config-datos/
+    kubectl -n entradasya rollout status statefulset/postgres
+    kubectl apply -f k8s/01-servicios-a/
+    kubectl apply -f k8s/02-servicios-b-web/
+    kubectl -n entradasya get all
 
-## 3. Explicación de los Manifiestos (`Deployment` y `Service`)
+`web` se reinicia hasta que existan los demás Services. Si se aplica a mano, hay que
+poner el DNS en `WEB_URL` y reiniciar notifications:
 
-Cada archivo `.yaml` contiene dos recursos:
+    kubectl -n entradasya get service web
+    kubectl -n entradasya patch configmap entradasya-config --type merge -p '{"data":{"WEB_URL":"http://<DNS>"}}'
+    kubectl -n entradasya rollout restart deployment/notifications
 
-* **Deployment:** Descarga la imagen Docker correspondiente, mantiene `1` réplica activa e inyecta las variables de entorno desde `entradasya-config` y `entradasya-secrets`. Incluye límites de CPU/memoria y sondas de salud (`livenessProbe` por TCP y `readinessProbe` por HTTP en `/health`).
-* **Service (`ClusterIP`):** Asigna una IP interna fija y un nombre DNS dentro del clúster para redirigir el tráfico hacia los Pods saludables de cada microservicio.
+## Probar sin balanceador (sin costo extra)
 
----
+El balanceador se cobra aparte y hay que avisar al dueño de la cuenta antes de crearlo.
+Para probar, `web` se despliega como ClusterIP y se abre con port-forward:
 
-## 4. Despliegue y Verificación en Kubernetes
+    pwsh k8s/02-servicios-b-web/probar-sin-balanceador.ps1
 
-**Aplicar los 4 manifiestos:**
-```powershell
-kubectl apply -f auth.yaml -f events.yaml -f payments.yaml -f checkin.yaml
-```
+Ojo: `kubectl apply -f k8s/02-servicios-b-web/` y el pipeline sí crean el LoadBalancer.
 
-**Verificar el estado de los recursos (`kubectl get all`):**
-```powershell
-kubectl get all -n entradasya -l 'app in (auth,events,payments,checkin)'
-```
+## Prueba de punta a punta
 
-> **Nota sobre el estado `Pending`:** Los `Services` y `Deployments` ya están configurados en EKS. Mientras el administrador del clúster mantenga el *Node Group* EC2 escalado a `0` por ahorro de costos, los Pods permanecerán en `Pending` y pasarán automáticamente a `Running` al encender los nodos.
+    node k8s/02-servicios-b-web/prueba-e2e.mjs
+    kubectl -n entradasya port-forward svc/mailpit 8025:8025   # ver el correo
 
----
+## Problemas comunes
 
-## 5. Prueba de Salud (`/health`)
+- Pod `Pending` con un PVC: falta el driver EBS o la StorageClass (`base.yaml`).
+- `password authentication failed`: el Secret cambió después de crear Postgres.
+  Borrar el StatefulSet y el PVC `datos-postgres-0` (se pierden los datos).
+- Ver por qué falla un pod: `kubectl -n entradasya describe pod <pod>` y `kubectl -n entradasya logs <pod>`.
 
-* **En EKS (con nodos activos):** Redirigir cada servicio mediante `kubectl port-forward svc/<servicio> <puerto>:<puerto> -n entradasya` y consultar `http://localhost:<puerto>/health`.
-* **En entorno local (respaldo sin nodos activos):** Ejecutar el script `prueba-health.ps1` para levantar y validar los endpoints `/health` en los puertos `3001`, `3002`, `3003` y `3007` desde el navegador o PowerShell, verificando respuesta HTTP `200 OK` (`{"status":"ok"}`).
+## Borrar todo
+
+    kubectl delete namespace entradasya          # primero: elimina balanceador y discos
+    eksctl delete cluster --name entradasya --region us-east-1
+
+Revisar en la consola que no queden balanceadores, volúmenes EBS ni IP elásticas.
+El rol `entradasya-pipeline` se borra aparte en IAM.

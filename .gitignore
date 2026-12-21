@@ -22,3 +22,5 @@ tickets/storage/
 .idea/
 .DS_Store
 Thumbs.db
+# Secret real de Kubernetes (solo se sube secret.yaml.ejemplo)
+k8s/**/secret.yaml

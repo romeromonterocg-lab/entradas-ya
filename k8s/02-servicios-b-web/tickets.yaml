@@ -1,0 +1,133 @@
+# Guarda los PDF en un disco (PVC). El disco solo se monta en un nodo a la vez,
+# por eso la estrategia es Recreate: primero se apaga el pod viejo y luego sube el nuevo.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tickets
+  namespace: entradasya
+  labels:
+    app: tickets
+    app.kubernetes.io/part-of: entradasya
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tickets
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: tickets
+        app.kubernetes.io/part-of: entradasya
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001   # permite escribir en el disco
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tickets
+          # imagen firmada, fijada por digest (commit 39e8805)
+          image: ghcr.io/romeromonterocg-lab/entradasya-tickets@sha256:a6dd5245e0c74b5462ac1a280858d3607fa189e835a2d6595f936a80947a3fd6
+          ports:
+            - containerPort: 3004
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: DB_PORT
+            - name: DB_NAME
+              value: "tickets_db"
+            - name: DB_USER
+              value: "tickets_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: TICKETS_DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: JWT_SECRET
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: INTERNAL_TOKEN
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 384Mi
+          readinessProbe:      # recibe trafico solo si responde
+            httpGet:
+              path: /health
+              port: 3004
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 6
+          livenessProbe:       # se reinicia si el proceso deja de escuchar
+            tcpSocket:
+              port: 3004
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: pdf
+              mountPath: /app/storage
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: pdf
+          persistentVolumeClaim:
+            claimName: tickets-pdf
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tickets
+  namespace: entradasya
+  labels:
+    app: tickets
+    app.kubernetes.io/part-of: entradasya
+spec:
+  type: ClusterIP
+  selector:
+    app: tickets
+  ports:
+    - port: 3004
+      targetPort: 3004
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tickets-pdf
+  namespace: entradasya
+  labels:
+    app: tickets
+    app.kubernetes.io/part-of: entradasya
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi

@@ -12,4 +12,6 @@ regexTarget = "match"
 regexes = [
   '''secreto_jwt_de_prueba_cambiar_123456''',
   '''clave_interna_de_prueba_123456''',
+  # Etiqueta de imagen = SHA del commit de entradasya-<servicio>:<sha> (no es secreto; gitleaks recorta la "e" inicial)
+  '''ntradasya-[a-z]+:[0-9a-f]{40}''',
 ]

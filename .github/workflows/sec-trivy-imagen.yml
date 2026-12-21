@@ -39,4 +39,4 @@ jobs:
           exit-code: "1"
           # Excepciones con fecha de vencimiento, una lista por tipo de imagen
           # (ver .trivy/). Los demás servicios no tienen ninguna.
-          trivyignores: ${{ (matrix.servicio == 'auth' || matrix.servicio == 'notifications') && '.trivy/distroless.ignore' || (matrix.servicio == 'web' && '.trivy/nginx.ignore' || '') }}
+          trivyignores: ${{ (matrix.servicio == 'auth' || matrix.servicio == 'notifications') && '.trivy/distroless.ignore' || (matrix.servicio == 'orders' && '.trivy/chiseled.ignore' || (matrix.servicio == 'web' && '.trivy/nginx.ignore' || '')) }}
