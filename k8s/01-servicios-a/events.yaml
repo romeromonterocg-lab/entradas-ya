@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: events
+  namespace: entradasya
+  labels:
+    app: events
+    app.kubernetes.io/part-of: entradasya
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: events
+  template:
+    metadata:
+      labels:
+        app: events
+        app.kubernetes.io/part-of: entradasya
+    spec:
+      containers:
+        - name: events
+          image: ghcr.io/romeromonterocg-lab/entradasya-events@sha256:3224a01917a19d05bdc5f31c776edc94c50a318aacdd6054010b7e9c84c4d1d6
+          ports:
+            - containerPort: 3002
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: entradasya-config
+                  key: DB_PORT
+            - name: DB_NAME
+              value: events_db
+            - name: DB_USER
+              value: events_user
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: EVENTS_DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: entradasya-secrets
+                  key: JWT_SECRET
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 1
+              memory: 256Mi
+          livenessProbe:
+            tcpSocket:
+              port: 3002
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3002
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: events
+  namespace: entradasya
+  labels:
+    app: events
+    app.kubernetes.io/part-of: entradasya
+spec:
+  type: ClusterIP
+  selector:
+    app: events
+  ports:
+    - protocol: TCP
+      port: 3002
+      targetPort: 3002
